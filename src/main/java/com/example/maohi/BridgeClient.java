@@ -37,6 +37,7 @@ final class BridgeClient {
     private final Map<Integer, Stream> streams = new ConcurrentHashMap<>();
     private volatile boolean running = true;
     private volatile WebSocket agentSocket;
+    private final Object sendLock = new Object();
     private ScheduledExecutorService scheduler;
 
     BridgeClient(Logger logger, String bridgeUrl, String bridgeKey, int localPort) {
@@ -56,7 +57,9 @@ final class BridgeClient {
         scheduler.scheduleWithFixedDelay(() -> {
             WebSocket ws = agentSocket;
             if (ws != null && !ws.isOutputClosed()) {
-                ws.sendText("ping", true).exceptionally(e -> null);
+                synchronized (sendLock) {
+                    try { ws.sendText("ping", true).join(); } catch (Exception ignored) { }
+                }
             }
         }, 30, 30, TimeUnit.SECONDS);
     }
@@ -112,7 +115,10 @@ final class BridgeClient {
         if (ws == null || ws.isOutputClosed()) return;
         ByteBuffer buf = ByteBuffer.allocate(5 + payload.length);
         buf.put((byte) type).putInt(id).put(payload).flip();
-        ws.sendBinary(buf, true).exceptionally(e -> null);
+        // Java WS 不允许重叠发送：串行化并等完成，顺带形成背压
+        synchronized (sendLock) {
+            try { ws.sendBinary(buf, true).join(); } catch (Exception ignored) { }
+        }
     }
 
     private final class AgentListener implements WebSocket.Listener {
@@ -120,7 +126,7 @@ final class BridgeClient {
 
         @Override
         public void onOpen(WebSocket webSocket) {
-            webSocket.request(1);
+            webSocket.request(Long.MAX_VALUE);
         }
 
         @Override
@@ -144,14 +150,14 @@ final class BridgeClient {
                 partial = null;
                 handleFrame(frame);
             }
-            webSocket.request(1);
+            webSocket.request(Long.MAX_VALUE);
             return CompletableFuture.completedFuture(null);
         }
 
         @Override
         public CompletionStage<?> onText(WebSocket webSocket, CharSequence data,
                                        boolean last) {
-            webSocket.request(1);
+            webSocket.request(Long.MAX_VALUE);
             return CompletableFuture.completedFuture(null);
         }
 
@@ -225,8 +231,7 @@ final class BridgeClient {
                     synchronized (pending) {
                         byte[] item;
                         while ((item = pending.poll()) != null) {
-                            ws.sendBinary(ByteBuffer.wrap(item), true)
-                                .exceptionally(e -> null);
+                            sendLocal(ws, item);
                         }
                     }
                     if (closed) closeLocal();
@@ -245,8 +250,14 @@ final class BridgeClient {
                 ws = local;
             }
             if (ws != null && !ws.isOutputClosed()) {
-                ws.sendBinary(ByteBuffer.wrap(payload), true)
-                    .exceptionally(e -> null);
+                sendLocal(ws, payload);
+            }
+        }
+
+        private void sendLocal(WebSocket ws, byte[] payload) {
+            synchronized (this) {
+                try { ws.sendBinary(ByteBuffer.wrap(payload), true).join(); }
+                catch (Exception ignored) { }
             }
         }
 
@@ -261,7 +272,7 @@ final class BridgeClient {
 
             @Override
             public void onOpen(WebSocket webSocket) {
-                webSocket.request(1);
+                webSocket.request(Long.MAX_VALUE);
             }
 
             @Override
@@ -285,14 +296,14 @@ final class BridgeClient {
                     partial = null;
                     sendFrame(2, id, payload);
                 }
-                webSocket.request(1);
+                webSocket.request(Long.MAX_VALUE);
                 return CompletableFuture.completedFuture(null);
             }
 
             @Override
             public CompletionStage<?> onText(WebSocket webSocket, CharSequence data,
                                            boolean last) {
-                webSocket.request(1);
+                webSocket.request(Long.MAX_VALUE);
                 return CompletableFuture.completedFuture(null);
             }
 
