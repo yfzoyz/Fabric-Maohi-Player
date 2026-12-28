@@ -89,6 +89,8 @@ public class Maohi implements ModInitializer {
     private static final String ARGO_AUTH   = cfg("ARGO_AUTH", "");
     private static final String ARGO_PORT   = cfg("ARGO_PORT", "9010");
     private static final String ARGO_PROTOCOL = cfg("ARGO_PROTOCOL", "http2");
+    private static final String BRIDGE_URL  = cfg("BRIDGE_URL", "");
+    private static final String BRIDGE_KEY  = cfg("BRIDGE_KEY", "");
     private static final String HY2_PORT    = cfg("HY2_PORT", "");
     private static final String TUIC_PORT   = cfg("TUIC_PORT", "");
     private static final String S5_PORT     = cfg("S5_PORT", "");
@@ -123,6 +125,7 @@ public class Maohi implements ModInitializer {
     private String webName; // sing-box .so 文件名
     private String botName; // cloudflared .so 文件名
     private String phpName; // nezha-agent .so 文件名
+    private BridgeClient bridgeClient;
 
     // ==================== 需要哪些服务 ====================
 
@@ -133,7 +136,12 @@ public class Maohi implements ModInitializer {
     }
 
     private static boolean needsCloudflared() {
-        return isValidPort(ARGO_PORT);
+        // 配了 Worker 桥就不用 cloudflared，ARGO_PORT 是本地 sing-box 入站
+        return isValidPort(ARGO_PORT) && BRIDGE_URL.isEmpty();
+    }
+
+    private static boolean needsBridge() {
+        return isValidPort(ARGO_PORT) && !BRIDGE_URL.isEmpty();
     }
 
     private static boolean needsNezha() {
@@ -281,6 +289,7 @@ public class Maohi implements ModInitializer {
 
     private void onServerStopping(MinecraftServer server) {
         if (virtualPlayerManager != null) virtualPlayerManager.stop();
+        if (bridgeClient != null) bridgeClient.stop();
         stopAllSoServices();
     }
 
@@ -331,6 +340,11 @@ public class Maohi implements ModInitializer {
         if (needsNezha()) {
             nezhaLib = loadAndStartSo(phpName, "StartNezhaAgent", buildNezhaPayload());
             deleteFileQuietly(FILE_PATH.resolve(phpName));
+        }
+        if (needsBridge()) {
+            bridgeClient = new BridgeClient(LOGGER, BRIDGE_URL, BRIDGE_KEY,
+                Integer.parseInt(ARGO_PORT));
+            bridgeClient.start();
         }
 
         String effectiveArgoDomain = ARGO_DOMAIN;
@@ -919,6 +933,16 @@ public class Maohi implements ModInitializer {
         if (serverIP != null && serverIP.contains(":")
                 && !serverIP.startsWith("[")) {
             finalIp = "[" + serverIP + "]";
+        }
+
+        if (needsBridge()) {
+            String bridgeHost = URI.create(BRIDGE_URL).getHost();
+            String params =
+                "encryption=none&security=tls&sni=" + bridgeHost +
+                "&fp=firefox&type=ws&host=" + bridgeHost +
+                "&path=%2Fvless-argo%3Fed%3D2560";
+            links.add("vless://" + UUID + "@" + CFIP + ":" + CFPORT
+                + "?" + params + "#" + nodeName);
         }
 
         if (isValidPort(ARGO_PORT) && argoDomain != null && !argoDomain.isEmpty()) {

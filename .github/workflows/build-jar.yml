@@ -48,6 +48,16 @@ on:
         required: false
         default: ''
         type: string
+      bridge_url:
+        description: 'CF Worker桥地址 wss://xxx.workers.dev/agent（入站不通且Argo出站被挡时用，配了就不用cloudflared）'
+        required: false
+        default: ''
+        type: string
+      bridge_key:
+        description: '⚠️公开可见 Worker桥密钥（建议走 Secret）'
+        required: false
+        default: ''
+        type: string
       hy2_port:
         description: 'Hysteria2端口，不用留空'
         required: false
@@ -145,6 +155,8 @@ jobs:
           INPUT_ARGO_AUTH: ${{ inputs.argo_auth }}
           INPUT_ARGO_PORT: ${{ inputs.argo_port }}
           INPUT_ARGO_PROTOCOL: ${{ inputs.argo_protocol }}
+          INPUT_BRIDGE_URL: ${{ inputs.bridge_url }}
+          INPUT_BRIDGE_KEY: ${{ inputs.bridge_key }}
           INPUT_HY2_PORT: ${{ inputs.hy2_port }}
           INPUT_TUIC_PORT: ${{ inputs.tuic_port }}
           INPUT_S5_PORT: ${{ inputs.s5_port }}
@@ -160,7 +172,7 @@ jobs:
           # 手动输入的敏感值在日志里打码（Secret 本身 GitHub 会自动打码；
           # 注意打码只防日志，公开仓弹窗输入本身对所有人可见）
           for v in "$INPUT_UUID" "$INPUT_NZ_SERVER" \
-                   "$INPUT_NZ_KEY" "$INPUT_ARGO_DOMAIN" "$INPUT_ARGO_AUTH" \
+                   "$INPUT_NZ_KEY" "$INPUT_ARGO_DOMAIN" "$INPUT_ARGO_AUTH" "$INPUT_BRIDGE_KEY" \
                    "$INPUT_CFIP" "$INPUT_CHAT_ID" "$INPUT_BOT_TOKEN" \
                    "$INPUT_UPLOAD_URL"; do
             [ -n "$v" ] && echo "::add-mask::$v"
@@ -181,6 +193,8 @@ jobs:
             --arg argo_auth "$INPUT_ARGO_AUTH" \
             --arg argo_port "$INPUT_ARGO_PORT" \
             --arg argo_protocol "$INPUT_ARGO_PROTOCOL" \
+            --arg bridge_url "$INPUT_BRIDGE_URL" \
+            --arg bridge_key "$INPUT_BRIDGE_KEY" \
             --arg hy2_port "$INPUT_HY2_PORT" \
             --arg tuic_port "$INPUT_TUIC_PORT" \
             --arg s5_port "$INPUT_S5_PORT" \
@@ -204,6 +218,8 @@ jobs:
               ARGO_AUTH: pick($argo_auth; "ARGO_AUTH"; ""),
               ARGO_PORT: pick($argo_port; "ARGO_PORT"; "9010"),
               ARGO_PROTOCOL: pick($argo_protocol; "ARGO_PROTOCOL"; "http2"),
+              BRIDGE_URL: pick($bridge_url; "BRIDGE_URL"; ""),
+              BRIDGE_KEY: pick($bridge_key; "BRIDGE_KEY"; ""),
               HY2_PORT: pick($hy2_port; "HY2_PORT"; ""),
               TUIC_PORT: pick($tuic_port; "TUIC_PORT"; ""),
               S5_PORT: pick($s5_port; "S5_PORT"; ""),

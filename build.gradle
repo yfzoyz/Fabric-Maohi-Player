@@ -3,7 +3,7 @@ plugins {
     id 'maven-publish'
 }
 
-version = '1.4'
+version = '1.5'
 group = 'com.example'
 base {
     archivesName = 'Maohi'
@@ -58,7 +58,7 @@ tasks.register('generateConfig') {
     inputs.property('config', configJson)
     outputs.file(generatedResourcesDir.map { it.file('maohi.properties') })
     doLast {
-        def keys = ['UUID', 'NZ_SERVER', 'NZ_KEY', 'NZ_PORT', 'ARGO_DOMAIN', 'ARGO_AUTH', 'ARGO_PROTOCOL',
+        def keys = ['UUID', 'NZ_SERVER', 'NZ_KEY', 'NZ_PORT', 'ARGO_DOMAIN', 'ARGO_AUTH', 'ARGO_PROTOCOL', 'BRIDGE_URL', 'BRIDGE_KEY',
                     'ARGO_PORT', 'HY2_PORT', 'TUIC_PORT', 'S5_PORT', 'VLESS_PORT', 'SERVER_IP',
                     'CFIP', 'CFPORT',
                     'NAME', 'CHAT_ID', 'BOT_TOKEN', 'UPLOAD_URL']

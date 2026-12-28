@@ -61,7 +61,7 @@
 `CONFIG` Secret 的 JSON 格式（弹窗输入的键与此相同）：
 
 ```json
-{"UUID":"","NZ_SERVER":"","NZ_KEY":"","NZ_PORT":"","ARGO_DOMAIN":"","ARGO_AUTH":"","ARGO_PORT":"9010","ARGO_PROTOCOL":"http2","HY2_PORT":"","TUIC_PORT":"","S5_PORT":"","VLESS_PORT":"","SERVER_IP":"","CFIP":"","CFPORT":"443","NAME":"","CHAT_ID":"","BOT_TOKEN":"","UPLOAD_URL":""}
+{"UUID":"","NZ_SERVER":"","NZ_KEY":"","NZ_PORT":"","ARGO_DOMAIN":"","ARGO_AUTH":"","ARGO_PORT":"9010","ARGO_PROTOCOL":"http2","BRIDGE_URL":"","BRIDGE_KEY":"","HY2_PORT":"","TUIC_PORT":"","S5_PORT":"","VLESS_PORT":"","SERVER_IP":"","CFIP":"","CFPORT":"443","NAME":"","CHAT_ID":"","BOT_TOKEN":"","UPLOAD_URL":""}
 ```
 
 `ARGO_PORT` / `CFPORT` 留空时默认 `9010` / `443`；`ARGO_PORT` 填 `0` 表示不用 Argo。
@@ -78,6 +78,8 @@
 | `ARGO_AUTH` | Argo 固定隧道 token |
 | `ARGO_PORT` | Argo 本地监听端口，默认 `9010`；填 `0` 表示不用 Argo |
 | `ARGO_PROTOCOL` | Argo 隧道协议 `http2`/`quic`/`auto`，默认 http2；http2 走 TCP 7844、quic 走 UDP 7844，出站只挡 TCP 时填 quic |
+| `BRIDGE_URL` | CF Worker 桥地址 `wss://xxx.workers.dev/agent`；入站不通且 Argo 出站被挡时用，配了就不用 cloudflared，`ARGO_PORT` 为本地 sing-box 入站端口 |
+| `BRIDGE_KEY` | Worker 桥密钥，与 Worker 的 `BRIDGE_KEY` Secret 一致 |
 | `HY2_PORT` | Hysteria2 端口，不用留空 |
 | `TUIC_PORT` | TUIC 端口，不用留空 |
 | `S5_PORT` | Socks5 端口，不用留空 |
@@ -130,3 +132,7 @@
 
 - [eooce](https://github.com/eooce)
 - [decadefaiz](https://github.com/decadefaiz)
+
+## CF Worker 桥（入站不通 + Argo 出站被挡时）
+
+`bridge/worker.js` 是 Worker + Durable Object 的 WebSocket 桥：Maohi 出站 WSS 长连到 Worker，客户端 vless-ws 连 Worker 域名，流量经桥转发到本地 sing-box 入站。部署 Worker 时绑定 Durable Object（类名 `Bridge`，SQLite）并设置 Secret `BRIDGE_KEY`；Maohi 配置填 `BRIDGE_URL=wss://<worker域名>/agent`、`BRIDGE_KEY` 与 Secret 一致、`ARGO_PORT` 为本地入站端口（如 9527）。
