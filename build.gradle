@@ -1,0 +1,60 @@
+plugins {
+    id 'fabric-loom' version '1.7.4'
+    id 'maven-publish'
+}
+
+version = '1.2'
+group = 'com.example'
+base {
+    archivesName = 'Maohi'
+}
+
+repositories {
+    maven { url 'https://maven.fabricmc.net/' }
+    mavenCentral()
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:1.21.1"
+    mappings "net.fabricmc:yarn:1.21.1+build.3:v2"
+    modImplementation "net.fabricmc:fabric-loader:0.16.2"
+
+    // Fabric API 依赖 - 用于生命周期事件和玩家管理
+    modImplementation "net.fabricmc.fabric-api:fabric-api:0.104.0+1.21.1"
+
+    // JNA 依赖（用于加载 .so 动态库），include 打进 jar 做 jar-in-jar
+    modImplementation 'net.java.dev.jna:jna:5.14.0'
+    include 'net.java.dev.jna:jna:5.14.0'
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 21
+}
+
+jar {
+    archiveFileName = 'Maohi.jar'
+}
+
+// Loom 最终产物是 remapJar（默认名 Maohi-<version>.jar），统一成 Maohi.jar，
+// 这样 Release / Artifact 路径固定，不用再 find 猜文件名
+tasks.named('remapJar') {
+    archiveFileName = 'Maohi.jar'
+}
+
+// 通用版：配置不打进 jar。运行时读服务器 config/maohi.properties
+// （兼容 ./maohi.properties），同名环境变量可覆盖；首次运行自动生成模板。
+// 因此构建出的 Maohi.jar 不含任何密钥，可以公开分享。
+
+processResources {
+    // fabric.mod.json 里的版本号跟 build.gradle 的 version 保持一致，只改一处
+    inputs.property('version', project.version)
+    filesMatching('fabric.mod.json') {
+        expand(version: project.version)
+    }
+}

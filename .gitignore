@@ -1,0 +1,8 @@
+# Gradle 构建产物
+.gradle/
+build/
+
+# 用户配置文件含密钥，绝不能提交（模板是 maohi.properties.example）
+maohi.properties
+config/maohi.properties
+**/maohi.properties

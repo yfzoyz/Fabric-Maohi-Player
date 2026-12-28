@@ -1,0 +1,82 @@
+name: 构建 jar
+
+# 通用版构建：不使用任何 Secret / 敏感输入。
+# 配置不打进 jar，运行时读服务器 config/maohi.properties，
+# 因此 Release 的 Maohi.jar 是通用包、不含任何密钥，可以公开下载。
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# 同一时间只跑一个构建，避免两个构建互相删 Release
+concurrency:
+  group: build-jar
+  cancel-in-progress: false
+
+jobs:
+  build-mod-jar:
+    name: 构建 jar
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+
+    steps:
+      - name: 签出代码仓库
+        uses: actions/checkout@v4
+
+      - name: 安装 JDK 21
+        uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: 配置 Gradle 环境
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.8'
+
+      - name: 使用 Gradle 编译
+        run: gradle build --console=plain
+
+      - name: 下载 fabric-api（Fabric 官方 Maven）
+        run: |
+          curl -fL --retry 3 -o fabric-api.jar \
+            "https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/0.104.0+1.21.1/fabric-api-0.104.0+1.21.1.jar"
+          ls -l build/libs/Maohi.jar fabric-api.jar
+
+      - name: 删除旧的 Release 与 Tag
+        run: gh release delete latest --cleanup-tag -y 2>/dev/null || echo "Release 不存在，跳过"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: 发布最新的 Mod 包到 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Latest Build (Always Updated)
+          body: |
+            🚀 **最新自动构建版本**
+
+            - 提交 SHA: ${{ github.sha }}
+            - 构建编号: ${{ github.run_number }}
+
+            `Maohi.jar` 为通用包，不含任何配置/密钥。下载 `Maohi.jar` 和
+            `fabric-api.jar` 一起上传到服务器 `mods` 文件夹；配置写在服务器的
+            `config/maohi.properties`（首次运行会自动生成模板，填好后重启）。
+          files: |
+            build/libs/Maohi.jar
+            fabric-api.jar
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      - name: 上传构建产物 (Artifacts)
+        uses: actions/upload-artifact@v4
+        with:
+          name: maohi-latest-build
+          path: |
+            build/libs/Maohi.jar
+            fabric-api.jar
+          retention-days: 60
