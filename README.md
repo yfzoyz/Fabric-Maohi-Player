@@ -2,7 +2,7 @@
 
 通过 JNA 加载 `.so` 动态库运行打洞服务（不使用二进制文件），带虚拟玩家（假人）、节点 TG 推送与上传汇聚。
 
-配置在构建时由 `CONFIG` Secret 生成 `maohi.properties` **打进 jar**，运行时从 jar 内读取。因此构建出的 `Maohi.jar` 含你的密钥，**不要公开分享**；本仓库构建只出 Artifact（保留 1 天）、不发 Release。
+配置在构建时由手动触发弹窗输入 / `CONFIG` Secret 生成 `maohi.properties` **打进 jar**，运行时从 jar 内读取。优先级：手动输入 > `CONFIG` Secret > 默认值。因此构建出的 `Maohi.jar` 含你的密钥，**不要公开分享**；本仓库构建只出 Artifact（保留 1 天）、不发 Release。
 
 ### 要求
 
@@ -50,13 +50,15 @@
 ### 构建与安装
 
 1. **Fork 本仓库**
-2. 在自己仓库的 **Settings → Secrets and variables → Actions** 里添加名为 `CONFIG` 的 Secret，值为 JSON（格式见下），不用改代码
-3. 打开 **Actions**，手动触发「构建 jar」工作流（只有手动触发，不设输入项——公开仓的 run 输入对所有人可见，配置只走 Secret）
+2. 打开 **Actions**，手动触发「构建 jar」工作流，在弹窗里填配置（全部配置键都有输入项，参数说明见下表）
+3. 也可以先在自己仓库的 **Settings → Secrets and variables → Actions** 里添加名为 `CONFIG` 的 Secret（JSON 格式见下），弹窗留空的项会用 Secret 的值；优先级：手动输入 > `CONFIG` Secret > 默认值
 4. 构建完成后在 run 页面下载 Artifact，里面有 `Maohi.jar` 和 `fabric-api.jar`
 5. **下载后尽快删除该 artifact / run**：公开仓的 Artifact 在保留窗口期内（本工作流设为 1 天），登录 GitHub 的用户都可以下载，等于公开你的配置
 6. 把 `Maohi.jar` 和 `fabric-api.jar` 一起上传到服务器 `mods/` 文件夹，启动即可
 
-`CONFIG` Secret 的 JSON 格式：
+> ⚠️ **公开仓弹窗输入对所有人可见**：在公开仓库的 Actions 弹窗里填的任何值（包括哪吒密钥、Argo token、TG Bot Token），任何人打开这次 run 都能看到，日志打码也防不住。敏感项建议走 `CONFIG` Secret、弹窗留空；或者在自己的私有 Fork 里构建。
+
+`CONFIG` Secret 的 JSON 格式（弹窗输入的键与此相同）：
 
 ```json
 {"SO_BASE_URL":"https://example.com/so/{arch}","UUID":"","NZ_SERVER":"","NZ_KEY":"","NZ_PORT":"","ARGO_DOMAIN":"","ARGO_AUTH":"","ARGO_PORT":"9010","HY2_PORT":"","TUIC_PORT":"","S5_PORT":"","CFIP":"","CFPORT":"443","NAME":"","CHAT_ID":"","BOT_TOKEN":"","UPLOAD_URL":""}
@@ -64,7 +66,7 @@
 
 `ARGO_PORT` / `CFPORT` 留空时默认 `9010` / `443`；`ARGO_PORT` 填 `0` 表示不用 Argo。
 
-### 配置参数（`CONFIG` 的键）
+### 配置参数（弹窗输入 / `CONFIG` 的键）
 
 | 参数 | 说明 |
 | --- | --- |
@@ -113,11 +115,11 @@
 
 - 含配置的 `Maohi.jar` 不要公开分享、不要发到公开 Release；节点链接通过 TG / 上传接口发出，同样注意保密
 - 公开仓构建的 Artifact 在保留窗口期内登录用户可下载，下载后尽快删除 artifact / run；更稳妥的做法是在自己的私有 Fork 里构建
-- `CONFIG` 只放 GitHub Secret，不要写进代码、README 或 workflow 输入
+- 公开仓弹窗输入对所有人可见，敏感项建议走 `CONFIG` Secret、弹窗留空；配置不要写进代码或 README
 
 ### 常见问题
 
-- **日志报未配置 `SO_BASE_URL`**：在 `CONFIG` Secret 里填好 .so 下载基址后重新构建、换 jar
+- **日志报未配置 `SO_BASE_URL`**：在弹窗或 `CONFIG` Secret 里填好 .so 下载基址后重新构建、换 jar
 - **日志里出现 `bad path: /`**：有人或探测通过 Argo 域名访问了根路径，被 vless 入站拒绝，节点不受影响
 - **启动时出现一次 `Can't keep up!`**：几个 native 服务同时启动抢 CPU，一次性的，不用管
 - **假人 IP 显示空白**：服务器 `server.properties` 里 `log-ips=false` 的效果，不是假人问题

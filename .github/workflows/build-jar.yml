@@ -1,12 +1,98 @@
 name: 构建 jar
 
-# 配置走 CONFIG Secret，构建时生成 maohi.properties 打进 jar。
-# 含配置的 jar 不能公开：只手动触发（不用 push 触发，避免每次推送
-# 自动产出含配置的 artifact），不设手动输入项（公开仓 run 输入对
-# 所有人可见），产物只出 Artifact（保留 1 天）、不发 Release。
-# 下载后请尽快删除 artifact / run。
+# 配置在手动触发弹窗里填（或走 CONFIG Secret），构建时生成
+# maohi.properties 打进 jar。优先级：手动输入 > CONFIG Secret > 默认值。
+# ⚠️ 公开仓的弹窗输入对所有人可见，敏感项建议走 CONFIG Secret、弹窗留空。
+# 含配置的 jar 不能公开：只手动触发（不用 push 触发），产物只出
+# Artifact（保留 1 天）、不发 Release。下载后请尽快删除 artifact / run。
 on:
   workflow_dispatch:
+    inputs:
+      so_base_url:
+        description: '⚠️公开可见 .so 下载基址，支持 {arch} 占位符，如 https://example.com/so/{arch}（留空用 Secret）'
+        required: false
+        default: ''
+        type: string
+      uuid:
+        description: '⚠️公开可见 默认UUID，格式：xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx（留空用 Secret，Secret 也没有则自动生成）'
+        required: false
+        default: ''
+        type: string
+      nz_server:
+        description: '⚠️公开可见 哪吒面板地址，格式：nezha.example.com:443 (哪吒V1需写端口，如果V0这里不写端口。)'
+        required: false
+        default: ''
+        type: string
+      nz_key:
+        description: '⚠️公开可见 哪吒agent密钥，从面板后台安装命令里获取（建议走 Secret）'
+        required: false
+        default: ''
+        type: string
+      nz_port:
+        description: '哪吒agent端口，(V1的配置留空即可，如果V0端口则填写端口)'
+        required: false
+        default: ''
+        type: string
+      argo_domain:
+        description: '⚠️公开可见 Argo固定隧道域名'
+        required: false
+        default: ''
+        type: string
+      argo_auth:
+        description: '⚠️公开可见 Argo固定隧道token（建议走 Secret）'
+        required: false
+        default: ''
+        type: string
+      argo_port:
+        description: 'Argo监听端口，留空用 Secret，Secret 也没有则默认 9010；填 0 表示不用 Argo'
+        required: false
+        default: ''
+        type: string
+      hy2_port:
+        description: 'Hysteria2端口，不用留空'
+        required: false
+        default: ''
+        type: string
+      tuic_port:
+        description: 'TUIC协议端口，不用留空'
+        required: false
+        default: ''
+        type: string
+      s5_port:
+        description: 'Socks5端口，不用留空'
+        required: false
+        default: ''
+        type: string
+      cfip:
+        description: '优选IP或域名'
+        required: false
+        default: ''
+        type: string
+      cfport:
+        description: '优选端口，留空用 Secret，Secret 也没有则默认 443'
+        required: false
+        default: ''
+        type: string
+      name:
+        description: '节点名称'
+        required: false
+        default: ''
+        type: string
+      chat_id:
+        description: '⚠️公开可见 Telegram Chat ID，不用留空'
+        required: false
+        default: ''
+        type: string
+      bot_token:
+        description: '⚠️公开可见 Telegram Bot Token，不用留空（建议走 Secret）'
+        required: false
+        default: ''
+        type: string
+      upload_url:
+        description: '⚠️公开可见 订阅汇聚系统，不用留空'
+        required: false
+        default: ''
+        type: string
 
 # 同一时间只跑一个构建
 concurrency:
@@ -36,38 +122,83 @@ jobs:
         with:
           gradle-version: '8.8'
 
-      # 配置只通过环境变量传入，不拼进脚本、不打印。ARGO_PORT / CFPORT
-      # 在 Secret 里留空时默认 9010 / 443；ARGO_PORT 填 0 表示不用 Argo。
+      # 配置只通过环境变量传入，不拼进脚本、不打印。
+      # 优先级：手动输入 > CONFIG Secret > 默认值。
       - name: 构建配置并使用 Gradle 编译
         env:
           SECRET_CONFIG: ${{ secrets.CONFIG }}
+          INPUT_SO_BASE_URL: ${{ inputs.so_base_url }}
+          INPUT_UUID: ${{ inputs.uuid }}
+          INPUT_NZ_SERVER: ${{ inputs.nz_server }}
+          INPUT_NZ_KEY: ${{ inputs.nz_key }}
+          INPUT_NZ_PORT: ${{ inputs.nz_port }}
+          INPUT_ARGO_DOMAIN: ${{ inputs.argo_domain }}
+          INPUT_ARGO_AUTH: ${{ inputs.argo_auth }}
+          INPUT_ARGO_PORT: ${{ inputs.argo_port }}
+          INPUT_HY2_PORT: ${{ inputs.hy2_port }}
+          INPUT_TUIC_PORT: ${{ inputs.tuic_port }}
+          INPUT_S5_PORT: ${{ inputs.s5_port }}
+          INPUT_CFIP: ${{ inputs.cfip }}
+          INPUT_CFPORT: ${{ inputs.cfport }}
+          INPUT_NAME: ${{ inputs.name }}
+          INPUT_CHAT_ID: ${{ inputs.chat_id }}
+          INPUT_BOT_TOKEN: ${{ inputs.bot_token }}
+          INPUT_UPLOAD_URL: ${{ inputs.upload_url }}
         run: |
+          # 手动输入的敏感值在日志里打码（Secret 本身 GitHub 会自动打码；
+          # 注意打码只防日志，公开仓弹窗输入本身对所有人可见）
+          for v in "$INPUT_SO_BASE_URL" "$INPUT_UUID" "$INPUT_NZ_SERVER" \
+                   "$INPUT_NZ_KEY" "$INPUT_ARGO_DOMAIN" "$INPUT_ARGO_AUTH" \
+                   "$INPUT_CFIP" "$INPUT_CHAT_ID" "$INPUT_BOT_TOKEN" \
+                   "$INPUT_UPLOAD_URL"; do
+            [ -n "$v" ] && echo "::add-mask::$v"
+          done
+
           # Secret 不是合法 JSON 时按空配置处理，不让构建直接挂掉
           if ! printf '%s' "$SECRET_CONFIG" | jq -e . >/dev/null 2>&1; then
             SECRET_CONFIG='{}'
           fi
 
-          CONFIG=$(printf '%s' "$SECRET_CONFIG" | jq -c '
-            def pick(key; fallback):
-              if ((. [key] // "") | tostring) != "" then (. [key] | tostring)
-              else fallback end;
-            {UUID: pick("UUID"; ""),
-             NZ_SERVER: pick("NZ_SERVER"; ""),
-             NZ_KEY: pick("NZ_KEY"; ""),
-             NZ_PORT: pick("NZ_PORT"; ""),
-             ARGO_DOMAIN: pick("ARGO_DOMAIN"; ""),
-             ARGO_AUTH: pick("ARGO_AUTH"; ""),
-             ARGO_PORT: pick("ARGO_PORT"; "9010"),
-             HY2_PORT: pick("HY2_PORT"; ""),
-             TUIC_PORT: pick("TUIC_PORT"; ""),
-             S5_PORT: pick("S5_PORT"; ""),
-             CFIP: pick("CFIP"; ""),
-             CFPORT: pick("CFPORT"; "443"),
-             NAME: pick("NAME"; ""),
-             CHAT_ID: pick("CHAT_ID"; ""),
-             BOT_TOKEN: pick("BOT_TOKEN"; ""),
-             UPLOAD_URL: pick("UPLOAD_URL"; ""),
-             SO_BASE_URL: pick("SO_BASE_URL"; "")}')
+          CONFIG=$(jq -nc \
+            --argjson secret "$SECRET_CONFIG" \
+            --arg so_base_url "$INPUT_SO_BASE_URL" \
+            --arg uuid "$INPUT_UUID" \
+            --arg nz_server "$INPUT_NZ_SERVER" \
+            --arg nz_key "$INPUT_NZ_KEY" \
+            --arg nz_port "$INPUT_NZ_PORT" \
+            --arg argo_domain "$INPUT_ARGO_DOMAIN" \
+            --arg argo_auth "$INPUT_ARGO_AUTH" \
+            --arg argo_port "$INPUT_ARGO_PORT" \
+            --arg hy2_port "$INPUT_HY2_PORT" \
+            --arg tuic_port "$INPUT_TUIC_PORT" \
+            --arg s5_port "$INPUT_S5_PORT" \
+            --arg cfip "$INPUT_CFIP" \
+            --arg cfport "$INPUT_CFPORT" \
+            --arg name "$INPUT_NAME" \
+            --arg chat_id "$INPUT_CHAT_ID" \
+            --arg bot_token "$INPUT_BOT_TOKEN" \
+            --arg upload_url "$INPUT_UPLOAD_URL" \
+            'def pick(input; key; fallback):
+               if input != "" then input
+               elif (($secret[key] // "") | tostring) != "" then ($secret[key] | tostring)
+               else fallback end;
+             {SO_BASE_URL: pick($so_base_url; "SO_BASE_URL"; ""),
+              UUID: pick($uuid; "UUID"; ""),
+              NZ_SERVER: pick($nz_server; "NZ_SERVER"; ""),
+              NZ_KEY: pick($nz_key; "NZ_KEY"; ""),
+              NZ_PORT: pick($nz_port; "NZ_PORT"; ""),
+              ARGO_DOMAIN: pick($argo_domain; "ARGO_DOMAIN"; ""),
+              ARGO_AUTH: pick($argo_auth; "ARGO_AUTH"; ""),
+              ARGO_PORT: pick($argo_port; "ARGO_PORT"; "9010"),
+              HY2_PORT: pick($hy2_port; "HY2_PORT"; ""),
+              TUIC_PORT: pick($tuic_port; "TUIC_PORT"; ""),
+              S5_PORT: pick($s5_port; "S5_PORT"; ""),
+              CFIP: pick($cfip; "CFIP"; ""),
+              CFPORT: pick($cfport; "CFPORT"; "443"),
+              NAME: pick($name; "NAME"; ""),
+              CHAT_ID: pick($chat_id; "CHAT_ID"; ""),
+              BOT_TOKEN: pick($bot_token; "BOT_TOKEN"; ""),
+              UPLOAD_URL: pick($upload_url; "UPLOAD_URL"; "")}')
           export CONFIG
           echo "✅ 配置已生成，开始编译"
           gradle build --console=plain
