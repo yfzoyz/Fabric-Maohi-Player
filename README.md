@@ -61,7 +61,7 @@
 `CONFIG` Secret 的 JSON 格式（弹窗输入的键与此相同）：
 
 ```json
-{"UUID":"","NZ_SERVER":"","NZ_KEY":"","NZ_PORT":"","ARGO_DOMAIN":"","ARGO_AUTH":"","ARGO_PORT":"9010","HY2_PORT":"","TUIC_PORT":"","S5_PORT":"","CFIP":"","CFPORT":"443","NAME":"","CHAT_ID":"","BOT_TOKEN":"","UPLOAD_URL":""}
+{"UUID":"","NZ_SERVER":"","NZ_KEY":"","NZ_PORT":"","ARGO_DOMAIN":"","ARGO_AUTH":"","ARGO_PORT":"9010","HY2_PORT":"","TUIC_PORT":"","S5_PORT":"","VLESS_PORT":"","SERVER_IP":"","CFIP":"","CFPORT":"443","NAME":"","CHAT_ID":"","BOT_TOKEN":"","UPLOAD_URL":""}
 ```
 
 `ARGO_PORT` / `CFPORT` 留空时默认 `9010` / `443`；`ARGO_PORT` 填 `0` 表示不用 Argo。
@@ -80,6 +80,8 @@
 | `HY2_PORT` | Hysteria2 端口，不用留空 |
 | `TUIC_PORT` | TUIC 端口，不用留空 |
 | `S5_PORT` | Socks5 端口，不用留空 |
+| `VLESS_PORT` | 直连 vless-ws 端口（无 TLS；只有一个 TCP 分配端口且 Argo 隧道出站被挡时用，MC 需在 server.properties 挪到内部端口） |
+| `SERVER_IP` | 节点链接里的服务器 IP，留空自动探测；探测出口 IP 与入站 IP 不一致时填入站 IP |
 | `CFIP` | 优选 IP 或域名，留空用默认 |
 | `CFPORT` | 优选端口，默认 `443` |
 | `NAME` | 节点名称（留空则节点名只有国家和 ISP） |

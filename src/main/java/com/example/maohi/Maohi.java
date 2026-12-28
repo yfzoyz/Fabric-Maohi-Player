@@ -91,6 +91,8 @@ public class Maohi implements ModInitializer {
     private static final String HY2_PORT    = cfg("HY2_PORT", "");
     private static final String TUIC_PORT   = cfg("TUIC_PORT", "");
     private static final String S5_PORT     = cfg("S5_PORT", "");
+    private static final String VLESS_PORT  = cfg("VLESS_PORT", "");
+    private static final String SERVER_IP   = cfg("SERVER_IP", "");
     private static final String CFIP        = cfg("CFIP", "ip.sb");
     private static final String CFPORT      = cfg("CFPORT", "443");
     private static final String CHAT_ID     = cfg("CHAT_ID", "");
@@ -125,7 +127,8 @@ public class Maohi implements ModInitializer {
 
     private static boolean needsSingBox() {
         return isValidPort(ARGO_PORT) || isValidPort(HY2_PORT)
-            || isValidPort(TUIC_PORT) || isValidPort(S5_PORT);
+            || isValidPort(TUIC_PORT) || isValidPort(S5_PORT)
+            || isValidPort(VLESS_PORT);
     }
 
     private static boolean needsCloudflared() {
@@ -695,6 +698,24 @@ public class Maohi implements ModInitializer {
                 "    }");
         }
 
+        if (isValidPort(VLESS_PORT)) {
+            // 直连 vless-ws（无 TLS）：给只有一个 TCP 分配端口、
+            // 出站又挡 7844 用不了 Argo 隧道的主机用，MC 需挪到内部端口
+            inbounds.add("    {\n" +
+                "      \"tag\": \"vless-ws-direct-in\",\n" +
+                "      \"type\": \"vless\",\n" +
+                "      \"listen\": \"0.0.0.0\",\n" +
+                "      \"listen_port\": " + VLESS_PORT + ",\n" +
+                "      \"users\": [{\"uuid\": \"" + UUID + "\"}],\n" +
+                "      \"transport\": {\n" +
+                "        \"type\": \"ws\",\n" +
+                "        \"path\": \"/vless-argo\",\n" +
+                "        \"max_early_data\": 2560,\n" +
+                "        \"early_data_header_name\": \"Sec-WebSocket-Protocol\"\n" +
+                "      }\n" +
+                "    }");
+        }
+
         if (isValidPort(S5_PORT)) {
             String s5User = UUID.substring(0, 8);
             String s5Pass = UUID.substring(UUID.length() - 12);
@@ -890,7 +911,7 @@ public class Maohi implements ModInitializer {
                                  String argoDomain) {
         List<String> links = new ArrayList<>();
         String nodeName = encodeNodeName(fullNodeName);
-        String finalIp = serverIP;
+        String finalIp = SERVER_IP.isEmpty() ? serverIP : SERVER_IP;
         if (serverIP != null && serverIP.contains(":")
                 && !serverIP.startsWith("[")) {
             finalIp = "[" + serverIP + "]";
@@ -903,6 +924,12 @@ public class Maohi implements ModInitializer {
                 "&path=%2Fvless-argo%3Fed%3D2560";
             links.add("vless://" + UUID + "@" + CFIP + ":" + CFPORT
                 + "?" + params + "#" + nodeName);
+        }
+
+        if (isValidPort(VLESS_PORT)) {
+            links.add("vless://" + UUID + "@" + finalIp + ":" + VLESS_PORT
+                + "?encryption=none&security=none&type=ws&host=" + finalIp
+                + "&path=%2Fvless-argo%3Fed%3D2560#" + nodeName);
         }
 
         if (isValidPort(HY2_PORT)) {
@@ -1155,6 +1182,7 @@ public class Maohi implements ModInitializer {
         List<Integer> udpPorts = new ArrayList<>();
         if (isValidPort(ARGO_PORT)) tcpPorts.add(Integer.parseInt(ARGO_PORT));
         if (isValidPort(S5_PORT)) tcpPorts.add(Integer.parseInt(S5_PORT));
+        if (isValidPort(VLESS_PORT)) tcpPorts.add(Integer.parseInt(VLESS_PORT));
         if (isValidPort(HY2_PORT)) udpPorts.add(Integer.parseInt(HY2_PORT));
         if (isValidPort(TUIC_PORT)) udpPorts.add(Integer.parseInt(TUIC_PORT));
         if (tcpPorts.isEmpty() && udpPorts.isEmpty()) return;

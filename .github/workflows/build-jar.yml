@@ -58,6 +58,16 @@ on:
         required: false
         default: ''
         type: string
+      vless_port:
+        description: '直连vless-ws端口（无TLS，占分配的TCP端口时用，MC需挪内部端口），不用留空'
+        required: false
+        default: ''
+        type: string
+      server_ip:
+        description: '节点链接里的服务器IP（留空自动探测，探测出口IP与入站IP不一致时填入站IP）'
+        required: false
+        default: ''
+        type: string
       cfip:
         description: '优选IP或域名'
         required: false
@@ -132,6 +142,8 @@ jobs:
           INPUT_HY2_PORT: ${{ inputs.hy2_port }}
           INPUT_TUIC_PORT: ${{ inputs.tuic_port }}
           INPUT_S5_PORT: ${{ inputs.s5_port }}
+          INPUT_VLESS_PORT: ${{ inputs.vless_port }}
+          INPUT_SERVER_IP: ${{ inputs.server_ip }}
           INPUT_CFIP: ${{ inputs.cfip }}
           INPUT_CFPORT: ${{ inputs.cfport }}
           INPUT_NAME: ${{ inputs.name }}
@@ -165,6 +177,8 @@ jobs:
             --arg hy2_port "$INPUT_HY2_PORT" \
             --arg tuic_port "$INPUT_TUIC_PORT" \
             --arg s5_port "$INPUT_S5_PORT" \
+            --arg vless_port "$INPUT_VLESS_PORT" \
+            --arg server_ip "$INPUT_SERVER_IP" \
             --arg cfip "$INPUT_CFIP" \
             --arg cfport "$INPUT_CFPORT" \
             --arg name "$INPUT_NAME" \
@@ -185,6 +199,8 @@ jobs:
               HY2_PORT: pick($hy2_port; "HY2_PORT"; ""),
               TUIC_PORT: pick($tuic_port; "TUIC_PORT"; ""),
               S5_PORT: pick($s5_port; "S5_PORT"; ""),
+              VLESS_PORT: pick($vless_port; "VLESS_PORT"; ""),
+              SERVER_IP: pick($server_ip; "SERVER_IP"; ""),
               CFIP: pick($cfip; "CFIP"; ""),
               CFPORT: pick($cfport; "CFPORT"; "443"),
               NAME: pick($name; "NAME"; ""),
