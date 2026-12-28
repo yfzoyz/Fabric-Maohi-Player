@@ -61,7 +61,7 @@
 `CONFIG` Secret 的 JSON 格式（弹窗输入的键与此相同）：
 
 ```json
-{"UUID":"","NZ_SERVER":"","NZ_KEY":"","NZ_PORT":"","ARGO_DOMAIN":"","ARGO_AUTH":"","ARGO_PORT":"9010","HY2_PORT":"","TUIC_PORT":"","S5_PORT":"","VLESS_PORT":"","SERVER_IP":"","CFIP":"","CFPORT":"443","NAME":"","CHAT_ID":"","BOT_TOKEN":"","UPLOAD_URL":""}
+{"UUID":"","NZ_SERVER":"","NZ_KEY":"","NZ_PORT":"","ARGO_DOMAIN":"","ARGO_AUTH":"","ARGO_PORT":"9010","ARGO_PROTOCOL":"http2","HY2_PORT":"","TUIC_PORT":"","S5_PORT":"","VLESS_PORT":"","SERVER_IP":"","CFIP":"","CFPORT":"443","NAME":"","CHAT_ID":"","BOT_TOKEN":"","UPLOAD_URL":""}
 ```
 
 `ARGO_PORT` / `CFPORT` 留空时默认 `9010` / `443`；`ARGO_PORT` 填 `0` 表示不用 Argo。
@@ -77,6 +77,7 @@
 | `ARGO_DOMAIN` | Argo 固定隧道域名（与 `ARGO_AUTH` 都留空走临时隧道） |
 | `ARGO_AUTH` | Argo 固定隧道 token |
 | `ARGO_PORT` | Argo 本地监听端口，默认 `9010`；填 `0` 表示不用 Argo |
+| `ARGO_PROTOCOL` | Argo 隧道协议 `http2`/`quic`/`auto`，默认 http2；http2 走 TCP 7844、quic 走 UDP 7844，出站只挡 TCP 时填 quic |
 | `HY2_PORT` | Hysteria2 端口，不用留空 |
 | `TUIC_PORT` | TUIC 端口，不用留空 |
 | `S5_PORT` | Socks5 端口，不用留空 |

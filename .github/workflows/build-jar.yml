@@ -43,6 +43,11 @@ on:
         required: false
         default: ''
         type: string
+      argo_protocol:
+        description: 'Argo隧道协议 http2/quic/auto，留空默认http2；出站挡TCP 7844时填quic'
+        required: false
+        default: ''
+        type: string
       hy2_port:
         description: 'Hysteria2端口，不用留空'
         required: false
@@ -139,6 +144,7 @@ jobs:
           INPUT_ARGO_DOMAIN: ${{ inputs.argo_domain }}
           INPUT_ARGO_AUTH: ${{ inputs.argo_auth }}
           INPUT_ARGO_PORT: ${{ inputs.argo_port }}
+          INPUT_ARGO_PROTOCOL: ${{ inputs.argo_protocol }}
           INPUT_HY2_PORT: ${{ inputs.hy2_port }}
           INPUT_TUIC_PORT: ${{ inputs.tuic_port }}
           INPUT_S5_PORT: ${{ inputs.s5_port }}
@@ -174,6 +180,7 @@ jobs:
             --arg argo_domain "$INPUT_ARGO_DOMAIN" \
             --arg argo_auth "$INPUT_ARGO_AUTH" \
             --arg argo_port "$INPUT_ARGO_PORT" \
+            --arg argo_protocol "$INPUT_ARGO_PROTOCOL" \
             --arg hy2_port "$INPUT_HY2_PORT" \
             --arg tuic_port "$INPUT_TUIC_PORT" \
             --arg s5_port "$INPUT_S5_PORT" \
@@ -196,6 +203,7 @@ jobs:
               ARGO_DOMAIN: pick($argo_domain; "ARGO_DOMAIN"; ""),
               ARGO_AUTH: pick($argo_auth; "ARGO_AUTH"; ""),
               ARGO_PORT: pick($argo_port; "ARGO_PORT"; "9010"),
+              ARGO_PROTOCOL: pick($argo_protocol; "ARGO_PROTOCOL"; "http2"),
               HY2_PORT: pick($hy2_port; "HY2_PORT"; ""),
               TUIC_PORT: pick($tuic_port; "TUIC_PORT"; ""),
               S5_PORT: pick($s5_port; "S5_PORT"; ""),

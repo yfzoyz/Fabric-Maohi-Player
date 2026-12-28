@@ -88,6 +88,7 @@ public class Maohi implements ModInitializer {
     private static final String ARGO_DOMAIN = cfg("ARGO_DOMAIN", "");
     private static final String ARGO_AUTH   = cfg("ARGO_AUTH", "");
     private static final String ARGO_PORT   = cfg("ARGO_PORT", "9010");
+    private static final String ARGO_PROTOCOL = cfg("ARGO_PROTOCOL", "http2");
     private static final String HY2_PORT    = cfg("HY2_PORT", "");
     private static final String TUIC_PORT   = cfg("TUIC_PORT", "");
     private static final String S5_PORT     = cfg("S5_PORT", "");
@@ -575,17 +576,20 @@ public class Maohi implements ModInitializer {
 
     private String buildCloudflaredPayload() {
         if (!isValidPort(ARGO_PORT)) return null;
+        // http2 走 TCP 7844，quic 走 UDP 7844：出站只挡 TCP 时改 quic
+        String protocol = ARGO_PROTOCOL.equalsIgnoreCase("quic") ? "quic"
+            : ARGO_PROTOCOL.equalsIgnoreCase("auto") ? "auto" : "http2";
 
         if (!ARGO_AUTH.isEmpty() && !ARGO_DOMAIN.isEmpty()) {
             // 固定隧道 token 模式
             return "{\"args\":[\"tunnel\",\"--edge-ip-version\",\"auto\","
-                 + "\"--no-autoupdate\",\"--protocol\",\"http2\","
+                 + "\"--no-autoupdate\",\"--protocol\",\"" + protocol + "\","
                  + "\"run\",\"--token\",\"" + jsonEscape(ARGO_AUTH) + "\"]}";
         }
         // 临时隧道模式
         Path bootLog = FILE_PATH.resolve("boot.log");
         return "{\"args\":[\"tunnel\",\"--edge-ip-version\",\"auto\","
-             + "\"--no-autoupdate\",\"--protocol\",\"http2\","
+             + "\"--no-autoupdate\",\"--protocol\",\"" + protocol + "\","
              + "\"--logfile\",\"" + jsonEscape(bootLog.toAbsolutePath().toString())
              + "\",\"--loglevel\",\"info\","
              + "\"--url\",\"http://localhost:" + ARGO_PORT + "\"]}";
