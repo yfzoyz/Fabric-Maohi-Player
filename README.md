@@ -61,7 +61,7 @@
 `CONFIG` Secret 的 JSON 格式（弹窗输入的键与此相同）：
 
 ```json
-{"SO_BASE_URL":"https://example.com/so/{arch}","UUID":"","NZ_SERVER":"","NZ_KEY":"","NZ_PORT":"","ARGO_DOMAIN":"","ARGO_AUTH":"","ARGO_PORT":"9010","HY2_PORT":"","TUIC_PORT":"","S5_PORT":"","CFIP":"","CFPORT":"443","NAME":"","CHAT_ID":"","BOT_TOKEN":"","UPLOAD_URL":""}
+{"UUID":"","NZ_SERVER":"","NZ_KEY":"","NZ_PORT":"","ARGO_DOMAIN":"","ARGO_AUTH":"","ARGO_PORT":"9010","HY2_PORT":"","TUIC_PORT":"","S5_PORT":"","CFIP":"","CFPORT":"443","NAME":"","CHAT_ID":"","BOT_TOKEN":"","UPLOAD_URL":""}
 ```
 
 `ARGO_PORT` / `CFPORT` 留空时默认 `9010` / `443`；`ARGO_PORT` 填 `0` 表示不用 Argo。
@@ -70,7 +70,6 @@
 
 | 参数 | 说明 |
 | --- | --- |
-| `SO_BASE_URL` | **必填**。.so 下载基址，支持 `{arch}` 占位符（运行时替换为 `amd64` 或 `arm64`），如 `https://example.com/so/{arch}`。未配置时跳过需要 .so 的服务并在日志报错 |
 | `UUID` | 节点 UUID，留空自动生成（重启会变，想固定节点请填写） |
 | `NZ_SERVER` | 哪吒面板地址，如 `nezha.example.com:443`（v1 需写端口，v0 不写端口） |
 | `NZ_KEY` | 哪吒 agent 密钥，从面板后台安装命令里获取 |
@@ -88,14 +87,14 @@
 | `BOT_TOKEN` | Telegram Bot Token，不用留空 |
 | `UPLOAD_URL` | 节点上传汇聚接口，不用留空 |
 
-`SO_BASE_URL` 基址下需有对应架构的 `.so` 文件，文件名映射：
+.so 下载源已写死在代码里：[oyz8/nz 的 so-files-latest Release](https://github.com/oyz8/nz/releases/tag/so-files-latest)，按架构下载对应资产，文件名映射：
 
 | 文件名 | 用途 | 何时下载 |
 | --- | --- | --- |
-| `sbx.so` | sing-box | 配了任意节点端口（Argo/HY2/TUIC/Socks5） |
-| `bot.so` | cloudflared | 配了 Argo |
-| `v1.so` | 哪吒 v1 agent | 配了哪吒且 `NZ_PORT` 为空 |
-| `agent.so` | 哪吒 v0 agent | 配了哪吒且 `NZ_PORT` 非空 |
+| `sbx-{arch}.so` | sing-box | 配了任意节点端口（Argo/HY2/TUIC/Socks5） |
+| `bot-{arch}.so` | cloudflared | 配了 Argo |
+| `v1-{arch}.so` | 哪吒 v1 agent | 配了哪吒且 `NZ_PORT` 为空 |
+| `agent-{arch}.so` | 哪吒 v0 agent | 配了哪吒且 `NZ_PORT` 非空 |
 
 ### Pterodactyl 面板：Forge 蛋换 Fabric 核心
 
@@ -119,7 +118,6 @@
 
 ### 常见问题
 
-- **日志报未配置 `SO_BASE_URL`**：在弹窗或 `CONFIG` Secret 里填好 .so 下载基址后重新构建、换 jar
 - **日志里出现 `bad path: /`**：有人或探测通过 Argo 域名访问了根路径，被 vless 入站拒绝，节点不受影响
 - **启动时出现一次 `Can't keep up!`**：几个 native 服务同时启动抢 CPU，一次性的，不用管
 - **假人 IP 显示空白**：服务器 `server.properties` 里 `log-ips=false` 的效果，不是假人问题

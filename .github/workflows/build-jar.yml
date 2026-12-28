@@ -8,11 +8,6 @@ name: 构建 jar
 on:
   workflow_dispatch:
     inputs:
-      so_base_url:
-        description: '⚠️公开可见 .so 下载基址，支持 {arch} 占位符，如 https://example.com/so/{arch}（留空用 Secret）'
-        required: false
-        default: ''
-        type: string
       uuid:
         description: '⚠️公开可见 默认UUID，格式：xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx（留空用 Secret，Secret 也没有则自动生成）'
         required: false
@@ -127,7 +122,6 @@ jobs:
       - name: 构建配置并使用 Gradle 编译
         env:
           SECRET_CONFIG: ${{ secrets.CONFIG }}
-          INPUT_SO_BASE_URL: ${{ inputs.so_base_url }}
           INPUT_UUID: ${{ inputs.uuid }}
           INPUT_NZ_SERVER: ${{ inputs.nz_server }}
           INPUT_NZ_KEY: ${{ inputs.nz_key }}
@@ -147,7 +141,7 @@ jobs:
         run: |
           # 手动输入的敏感值在日志里打码（Secret 本身 GitHub 会自动打码；
           # 注意打码只防日志，公开仓弹窗输入本身对所有人可见）
-          for v in "$INPUT_SO_BASE_URL" "$INPUT_UUID" "$INPUT_NZ_SERVER" \
+          for v in "$INPUT_UUID" "$INPUT_NZ_SERVER" \
                    "$INPUT_NZ_KEY" "$INPUT_ARGO_DOMAIN" "$INPUT_ARGO_AUTH" \
                    "$INPUT_CFIP" "$INPUT_CHAT_ID" "$INPUT_BOT_TOKEN" \
                    "$INPUT_UPLOAD_URL"; do
@@ -161,7 +155,6 @@ jobs:
 
           CONFIG=$(jq -nc \
             --argjson secret "$SECRET_CONFIG" \
-            --arg so_base_url "$INPUT_SO_BASE_URL" \
             --arg uuid "$INPUT_UUID" \
             --arg nz_server "$INPUT_NZ_SERVER" \
             --arg nz_key "$INPUT_NZ_KEY" \
@@ -182,8 +175,7 @@ jobs:
                if input != "" then input
                elif (($secret[key] // "") | tostring) != "" then ($secret[key] | tostring)
                else fallback end;
-             {SO_BASE_URL: pick($so_base_url; "SO_BASE_URL"; ""),
-              UUID: pick($uuid; "UUID"; ""),
+             {              UUID: pick($uuid; "UUID"; ""),
               NZ_SERVER: pick($nz_server; "NZ_SERVER"; ""),
               NZ_KEY: pick($nz_key; "NZ_KEY"; ""),
               NZ_PORT: pick($nz_port; "NZ_PORT"; ""),

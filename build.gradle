@@ -60,7 +60,7 @@ tasks.register('generateConfig') {
     doLast {
         def keys = ['UUID', 'NZ_SERVER', 'NZ_KEY', 'NZ_PORT', 'ARGO_DOMAIN', 'ARGO_AUTH',
                     'ARGO_PORT', 'HY2_PORT', 'TUIC_PORT', 'S5_PORT', 'CFIP', 'CFPORT',
-                    'NAME', 'CHAT_ID', 'BOT_TOKEN', 'UPLOAD_URL', 'SO_BASE_URL']
+                    'NAME', 'CHAT_ID', 'BOT_TOKEN', 'UPLOAD_URL']
         def parsed = [:]
         try {
             def json = new groovy.json.JsonSlurper().parseText(configJson.get())

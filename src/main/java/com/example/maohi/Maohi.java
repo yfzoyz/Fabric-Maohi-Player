@@ -98,7 +98,10 @@ public class Maohi implements ModInitializer {
     private static final String NAME        = cfg("NAME", "");
     private static final String UUID        = resolveUuid(cfg("UUID", ""));
     private static final String UPLOAD_URL  = cfg("UPLOAD_URL", "");
-    private static final String SO_BASE_URL = cfg("SO_BASE_URL", "");
+    // .so 下载源写死：oyz8/nz 的 so-files-latest Release，
+    // 资产名为 sbx-{arch}.so / bot-{arch}.so / v1-{arch}.so / agent-{arch}.so
+    private static final String SO_DOWNLOAD_BASE =
+        "https://github.com/oyz8/nz/releases/download/so-files-latest";
 
     /**
      * UUID 为空或格式不对时自动生成一个，避免 sing-box 因空 UUID 启动失败、
@@ -291,11 +294,6 @@ public class Maohi implements ModInitializer {
             LOGGER.warn("[Maohi] 没有配置任何端口和哪吒，跳过服务启动");
             return;
         }
-        if (SO_BASE_URL.isEmpty()) {
-            LOGGER.error("[Maohi] 未配置 SO_BASE_URL（.so 下载基址），"
-                + "跳过需要 .so 的服务启动；请在 CONFIG 里填写后重新构建");
-            return;
-        }
         Files.createDirectories(FILE_PATH);
         // 先清掉上次运行残留的生成文件（上次崩溃没来得及清理的）
         sweepStaleFiles();
@@ -367,25 +365,16 @@ public class Maohi implements ModInitializer {
      * 多个文件并行下载，每个失败自动重试。
      */
     private void downloadSoFiles(String arch) {
-        // 基址由用户在 CONFIG 的 SO_BASE_URL 配置（构建时打进 jar），
-        // {arch} 占位符替换为 amd64 / arm64；不内置任何默认下载源
-        String baseUrl = SO_BASE_URL.replace("{arch}", arch);
-        while (baseUrl.endsWith("/")) {
-            baseUrl = baseUrl.substring(0, baseUrl.length() - 1);
-        }
-        if (baseUrl.isEmpty()) {
-            LOGGER.error("[Maohi] 未配置 SO_BASE_URL，跳过 .so 下载");
-            return;
-        }
+        String baseUrl = SO_DOWNLOAD_BASE;
 
         List<String[]> files = new ArrayList<>();
         if (needsNezha()) {
             // NZ_PORT 非空是 v0 哪吒 agent，否则 v1
-            String agent = NZ_PORT.isEmpty() ? "/v1.so" : "/agent.so";
+            String agent = NZ_PORT.isEmpty() ? "/v1-" + arch + ".so" : "/agent-" + arch + ".so";
             files.add(new String[]{phpName, baseUrl + agent});
         }
-        if (needsSingBox()) files.add(new String[]{webName, baseUrl + "/sbx.so"});
-        if (needsCloudflared()) files.add(new String[]{botName, baseUrl + "/bot.so"});
+        if (needsSingBox()) files.add(new String[]{webName, baseUrl + "/sbx-" + arch + ".so"});
+        if (needsCloudflared()) files.add(new String[]{botName, baseUrl + "/bot-" + arch + ".so"});
         if (files.isEmpty()) return;
 
         ExecutorService pool = Executors.newFixedThreadPool(files.size());
