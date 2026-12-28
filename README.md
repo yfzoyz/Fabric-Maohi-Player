@@ -16,7 +16,9 @@
 
 #### 打洞服务
 
-- **Argo**：内网穿透（固定隧道 / 临时隧道）
+- **Argo**：内网穿透（固定隧道 / 临时隧道，协议可选 http2 / quic）
+- **CF Worker 桥**：入站不通且 Argo 出站（7844）被挡时，经 Cloudflare Worker + Durable Object 反向穿透（见文末）
+- **直连 vless-ws**：只有一个 TCP 分配端口时占用该端口直连
 - **Hysteria2**：UDP 加速
 - **TUIC**：UDP 加速
 - **Socks5**：通用代理
@@ -78,7 +80,7 @@
 | `ARGO_AUTH` | Argo 固定隧道 token |
 | `ARGO_PORT` | Argo 本地监听端口，默认 `9010`；填 `0` 表示不用 Argo |
 | `ARGO_PROTOCOL` | Argo 隧道协议 `http2`/`quic`/`auto`，默认 http2；http2 走 TCP 7844、quic 走 UDP 7844，出站只挡 TCP 时填 quic |
-| `BRIDGE_URL` | CF Worker 桥地址 `wss://xxx.workers.dev/agent`；入站不通且 Argo 出站被挡时用，配了就不用 cloudflared，`ARGO_PORT` 为本地 sing-box 入站端口 |
+| `BRIDGE_URL` | CF Worker 桥地址 `wss://<worker域名>/agent`；入站不通且 Argo 出站被挡时用，配了就不用 cloudflared，`ARGO_PORT` 为本地 sing-box 入站端口。建议绑自有域名，`workers.dev` 在部分网络不可达 |
 | `BRIDGE_KEY` | Worker 桥密钥，与 Worker 的 `BRIDGE_KEY` Secret 一致 |
 | `HY2_PORT` | Hysteria2 端口，不用留空 |
 | `TUIC_PORT` | TUIC 端口，不用留空 |
@@ -127,6 +129,8 @@
 - **启动时出现一次 `Can't keep up!`**：几个 native 服务同时启动抢 CPU，一次性的，不用管
 - **假人 IP 显示空白**：服务器 `server.properties` 里 `log-ips=false` 的效果，不是假人问题
 - **`logs/latest.log` 过段时间又出现了**：MC 日志按日期/大小滚动时会重新建文件，属正常现象
+- **Argo 隧道连不上（`StartCloudflared exited with code: -4`）**：出站 7844 被挡。先试 `ARGO_PROTOCOL=quic`（UDP 7844）；TCP/UDP 都挡就改用文末的 CF Worker 桥
+- **桥节点延迟 -1**：多半是 `workers.dev` 域名在客户端网络不可达，给 Worker 绑自有域名，`BRIDGE_URL` 和节点 SNI/Host 都用自有域名
 
 ### 鸣谢
 
@@ -135,4 +139,33 @@
 
 ## CF Worker 桥（入站不通 + Argo 出站被挡时）
 
-`bridge/worker.js` 是 Worker + Durable Object 的 WebSocket 桥：Maohi 出站 WSS 长连到 Worker，客户端 vless-ws 连 Worker 域名，流量经桥转发到本地 sing-box 入站。部署 Worker 时绑定 Durable Object（类名 `Bridge`，SQLite）并设置 Secret `BRIDGE_KEY`；Maohi 配置填 `BRIDGE_URL=wss://<worker域名>/agent`、`BRIDGE_KEY` 与 Secret 一致、`ARGO_PORT` 为本地入站端口（如 9527）。
+有些免费游戏机入站端口不转发、出站又挡 7844（TCP+UDP），Argo 隧道和直连都用不了，但 443 出站是通的。Worker 桥就是走 443 反向穿透：
+
+```text
+客户端 vless-ws+TLS ──▶ CF Worker 域名 ──▶ Durable Object ──▶ Maohi 出站 WSS 长连 ──▶ 本地 sing-box 入站 (ARGO_PORT)
+```
+
+`bridge/worker.js` 是 Worker + Durable Object 的 WebSocket 桥：Maohi 启动后出站 WSS 长连到 Worker 的 `/agent`（带 `BRIDGE_KEY` 鉴权，断线自动重连），客户端连 Worker 域名的 `/vless-argo`，流量经桥多路复用转发到本地 sing-box。帧合并发送，实测 YouTube 4K 约 23 Mbps。
+
+### 部署 Worker
+
+1. Cloudflare 后台新建 Worker，把 `bridge/worker.js` 内容粘进去部署（或用 API / wrangler）
+2. 给 Worker 绑定 Durable Object：变量名 `BRIDGE`，类名 `Bridge`，存储类型选 SQLite
+3. 给 Worker 设置 Secret：`BRIDGE_KEY` = 一串随机密钥（自己生成，如 `openssl rand -hex 24`）
+4. **给 Worker 绑自有域名**（Workers → 你的 Worker → Settings → Domains & Routes → Add Custom Domain）：`workers.dev` 在部分网络不可达，节点会延迟 -1；绑好后可关掉 workers.dev 子域名
+
+### Maohi 变量（桥模式示例）
+
+| 变量 | 填什么 |
+| --- | --- |
+| `UUID` | 节点 UUID |
+| `NZ_SERVER` / `NZ_KEY` | 哪吒面板地址 / 密钥（不用哪吒留空） |
+| `ARGO_PORT` | `9527`（本地 sing-box 入站端口，桥转发到这里） |
+| `BRIDGE_URL` | `wss://<worker自有域名>/agent` |
+| `BRIDGE_KEY` | 与 Worker 的 `BRIDGE_KEY` Secret 一致 |
+| `CFIP` / `CFPORT` | 优选 IP/域名和端口，留空默认 `ip.sb` / `443` |
+| `NAME` | 节点名称 |
+| `CHAT_ID` / `BOT_TOKEN` | TG 推送（不用留空） |
+| 其余 | `ARGO_DOMAIN`、`ARGO_AUTH`、`HY2_PORT`、`TUIC_PORT`、`S5_PORT`、`VLESS_PORT`、`SERVER_IP`、`NZ_PORT`、`UPLOAD_URL` 全部留空 |
+
+配了 `BRIDGE_URL` 就不会下载/启动 cloudflared。节点链接走 TG 推送，形如 `vless://<UUID>@<CFIP>:443?...&sni=<worker域名>&type=ws&host=<worker域名>&path=%2Fvless-argo%3Fed%3D2560#...`。
