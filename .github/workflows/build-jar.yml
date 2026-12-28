@@ -77,13 +77,14 @@ jobs:
           curl -fL --retry 3 -o fabric-api.jar \
             "https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/0.104.0+1.21.1/fabric-api-0.104.0+1.21.1.jar"
           ls -l build/libs/Maohi.jar fabric-api.jar
+          mkdir -p dist
+          cp build/libs/Maohi.jar dist/
+          cp fabric-api.jar dist/
 
       # 只出 Artifact、不发 Release；保留 1 天，下载后请尽快删除
       - name: 上传构建产物 (Artifacts)
         uses: actions/upload-artifact@v4
         with:
           name: maohi-latest-build
-          path: |
-            build/libs/Maohi.jar
-            fabric-api.jar
+          path: dist/
           retention-days: 1
