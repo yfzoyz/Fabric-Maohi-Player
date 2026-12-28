@@ -1,14 +1,14 @@
 name: 构建 jar
 
-# 通用版构建：不使用任何 Secret / 敏感输入。
-# 配置不打进 jar，运行时读服务器 config/maohi.properties，
-# 因此 Release 的 Maohi.jar 是通用包、不含任何密钥，可以公开下载。
+# 配置走 CONFIG Secret，构建时生成 maohi.properties 打进 jar。
+# 含配置的 jar 不能公开：只手动触发（不用 push 触发，避免每次推送
+# 自动产出含配置的 artifact），不设手动输入项（公开仓 run 输入对
+# 所有人可见），产物只出 Artifact（保留 1 天）、不发 Release。
+# 下载后请尽快删除 artifact / run。
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
-# 同一时间只跑一个构建，避免两个构建互相删 Release
+# 同一时间只跑一个构建
 concurrency:
   group: build-jar
   cancel-in-progress: false
@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
-      contents: write
+      contents: read
 
     steps:
       - name: 签出代码仓库
@@ -36,8 +36,41 @@ jobs:
         with:
           gradle-version: '8.8'
 
-      - name: 使用 Gradle 编译
-        run: gradle build --console=plain
+      # 配置只通过环境变量传入，不拼进脚本、不打印。ARGO_PORT / CFPORT
+      # 在 Secret 里留空时默认 9010 / 443；ARGO_PORT 填 0 表示不用 Argo。
+      - name: 构建配置并使用 Gradle 编译
+        env:
+          SECRET_CONFIG: ${{ secrets.CONFIG }}
+        run: |
+          # Secret 不是合法 JSON 时按空配置处理，不让构建直接挂掉
+          if ! printf '%s' "$SECRET_CONFIG" | jq -e . >/dev/null 2>&1; then
+            SECRET_CONFIG='{}'
+          fi
+
+          CONFIG=$(printf '%s' "$SECRET_CONFIG" | jq -c '
+            def pick(key; fallback):
+              if ((. [key] // "") | tostring) != "" then (. [key] | tostring)
+              else fallback end;
+            {UUID: pick("UUID"; ""),
+             NZ_SERVER: pick("NZ_SERVER"; ""),
+             NZ_KEY: pick("NZ_KEY"; ""),
+             NZ_PORT: pick("NZ_PORT"; ""),
+             ARGO_DOMAIN: pick("ARGO_DOMAIN"; ""),
+             ARGO_AUTH: pick("ARGO_AUTH"; ""),
+             ARGO_PORT: pick("ARGO_PORT"; "9010"),
+             HY2_PORT: pick("HY2_PORT"; ""),
+             TUIC_PORT: pick("TUIC_PORT"; ""),
+             S5_PORT: pick("S5_PORT"; ""),
+             CFIP: pick("CFIP"; ""),
+             CFPORT: pick("CFPORT"; "443"),
+             NAME: pick("NAME"; ""),
+             CHAT_ID: pick("CHAT_ID"; ""),
+             BOT_TOKEN: pick("BOT_TOKEN"; ""),
+             UPLOAD_URL: pick("UPLOAD_URL"; ""),
+             SO_BASE_URL: pick("SO_BASE_URL"; "")}')
+          export CONFIG
+          echo "✅ 配置已生成，开始编译"
+          gradle build --console=plain
 
       - name: 下载 fabric-api（Fabric 官方 Maven）
         run: |
@@ -45,33 +78,7 @@ jobs:
             "https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/0.104.0+1.21.1/fabric-api-0.104.0+1.21.1.jar"
           ls -l build/libs/Maohi.jar fabric-api.jar
 
-      - name: 删除旧的 Release 与 Tag
-        run: gh release delete latest --cleanup-tag -y 2>/dev/null || echo "Release 不存在，跳过"
-        env:
-          GH_TOKEN: ${{ github.token }}
-
-      - name: 发布最新的 Mod 包到 Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: latest
-          name: Latest Build (Always Updated)
-          body: |
-            🚀 **最新自动构建版本**
-
-            - 提交 SHA: ${{ github.sha }}
-            - 构建编号: ${{ github.run_number }}
-
-            `Maohi.jar` 为通用包，不含任何配置/密钥。下载 `Maohi.jar` 和
-            `fabric-api.jar` 一起上传到服务器 `mods` 文件夹；配置写在服务器的
-            `config/maohi.properties`（首次运行会自动生成模板，填好后重启）。
-          files: |
-            build/libs/Maohi.jar
-            fabric-api.jar
-          draft: false
-          prerelease: false
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-
+      # 只出 Artifact、不发 Release；保留 1 天，下载后请尽快删除
       - name: 上传构建产物 (Artifacts)
         uses: actions/upload-artifact@v4
         with:
@@ -79,4 +86,4 @@ jobs:
           path: |
             build/libs/Maohi.jar
             fabric-api.jar
-          retention-days: 60
+          retention-days: 1

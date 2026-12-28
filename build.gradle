@@ -42,16 +42,53 @@ jar {
 }
 
 // Loom 最终产物是 remapJar（默认名 Maohi-<version>.jar），统一成 Maohi.jar，
-// 这样 Release / Artifact 路径固定，不用再 find 猜文件名
+// 这样 Artifact 路径固定，不用再 find 猜文件名
 tasks.named('remapJar') {
     archiveFileName = 'Maohi.jar'
 }
 
-// 通用版：配置不打进 jar。运行时读服务器 config/maohi.properties
-// （兼容 ./maohi.properties），同名环境变量可覆盖；首次运行自动生成模板。
-// 因此构建出的 Maohi.jar 不含任何密钥，可以公开分享。
+// CONFIG（Secret 里的 JSON）生成 maohi.properties 打进 jar。
+// 生成到 build 目录而不是 src，避免含密钥的 properties 被误提交到仓库；
+// 把 CONFIG 声明为任务输入，配置变了会重新生成，不会用到上次构建的旧配置。
+// 注意：含配置的 jar 不要公开分享，公开仓构建只出 Artifact、不发 Release。
+def generatedResourcesDir = layout.buildDirectory.dir('generated/maohi-resources')
+def configJson = providers.environmentVariable('CONFIG').orElse('{}')
+
+tasks.register('generateConfig') {
+    inputs.property('config', configJson)
+    outputs.file(generatedResourcesDir.map { it.file('maohi.properties') })
+    doLast {
+        def keys = ['UUID', 'NZ_SERVER', 'NZ_KEY', 'NZ_PORT', 'ARGO_DOMAIN', 'ARGO_AUTH',
+                    'ARGO_PORT', 'HY2_PORT', 'TUIC_PORT', 'S5_PORT', 'CFIP', 'CFPORT',
+                    'NAME', 'CHAT_ID', 'BOT_TOKEN', 'UPLOAD_URL', 'SO_BASE_URL']
+        def parsed = [:]
+        try {
+            def json = new groovy.json.JsonSlurper().parseText(configJson.get())
+            if (json instanceof Map) parsed = json
+        } catch (Exception e) {
+            logger.warn("CONFIG 不是合法 JSON，maohi.properties 将为空: ${e.message}")
+        }
+        def props = new Properties()
+        keys.each { key ->
+            def value = parsed[key]
+            if (value != null) props[key] = value.toString()
+        }
+        def propsFile = generatedResourcesDir.get().file('maohi.properties').asFile
+        propsFile.parentFile.mkdirs()
+        propsFile.withWriter('UTF-8') { writer -> props.store(writer, null) }
+    }
+}
+
+sourceSets {
+    main {
+        resources {
+            srcDir generatedResourcesDir
+        }
+    }
+}
 
 processResources {
+    dependsOn tasks.named('generateConfig')
     // fabric.mod.json 里的版本号跟 build.gradle 的 version 保持一致，只改一处
     inputs.property('version', project.version)
     filesMatching('fabric.mod.json') {

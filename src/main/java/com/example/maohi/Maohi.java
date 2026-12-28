@@ -7,7 +7,6 @@ import net.minecraft.server.MinecraftServer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.BufferedReader;
 import java.io.FileDescriptor;
 import java.lang.reflect.Field;
 import java.io.FileOutputStream;
@@ -66,88 +65,19 @@ public class Maohi implements ModInitializer {
         .followRedirects(HttpClient.Redirect.NORMAL)
         .build();
 
-    // 用户配置文件位置：优先 config/maohi.properties，兼容工作目录下的
-    // ./maohi.properties。配置不打进 jar，jar 本身是通用包可公开分享；
-    // 配置文件含密钥，清理逻辑绝不能删它（deleteFileQuietly 里有硬保护）。
-    private static final Path CONFIG_FILE = Paths.get("config", "maohi.properties");
-    private static final Path CONFIG_FILE_FALLBACK = Paths.get("maohi.properties");
-
-    private static final String CONFIG_TEMPLATE = """
-        # Maohi 配置文件（首次运行自动生成）
-        # 填好后重启服务器生效。同名环境变量可以覆盖这里的值。
-        # 本文件含密钥，不要分享、不要提交到任何仓库。
-
-        # .so 下载基址（必填）：支持 {arch} 占位符，运行时替换为 amd64 或 arm64。
-        # 基址下需有对应文件：sbx.so（sing-box）、bot.so（cloudflared）、
-        # v1.so（哪吒 v1 agent）、agent.so（哪吒 v0 agent）。
-        # 例：SO_BASE_URL=https://example.com/so/{arch}
-        SO_BASE_URL=
-
-        # 节点 UUID，留空自动生成（重启会变，想固定节点请填写）
-        UUID=
-
-        # 哪吒面板地址，如 nezha.example.com:443（v1 需写端口，v0 不写端口）
-        NZ_SERVER=
-        # 哪吒 agent 密钥，从面板后台安装命令里获取
-        NZ_KEY=
-        # 哪吒 v0 agent 端口（v1 留空即可，填了则按 v0 处理）
-        NZ_PORT=
-
-        # Argo 固定隧道域名 / token（都留空走临时隧道）
-        ARGO_DOMAIN=
-        ARGO_AUTH=
-        # Argo 本地监听端口，默认 9010；填 0 表示不用 Argo
-        ARGO_PORT=9010
-
-        # Hysteria2 / TUIC / Socks5 端口，不用留空
-        HY2_PORT=
-        TUIC_PORT=
-        S5_PORT=
-
-        # 优选 IP 或域名 / 优选端口（默认 443）
-        CFIP=
-        CFPORT=443
-
-        # 节点名称（留空则节点名只有国家和 ISP）
-        NAME=
-
-        # Telegram 推送，不用留空
-        CHAT_ID=
-        BOT_TOKEN=
-
-        # 节点上传汇聚接口，不用留空
-        UPLOAD_URL=
-        """;
-
+    // 配置在构建时由 CONFIG Secret 生成 maohi.properties 打进 jar，
+    // 运行时从 jar 内读取。含配置的 jar 不要公开分享。
     private static Properties loadConfig() {
         Properties props = new Properties();
-        Path file = Files.exists(CONFIG_FILE) ? CONFIG_FILE
-            : Files.exists(CONFIG_FILE_FALLBACK) ? CONFIG_FILE_FALLBACK : null;
-        if (file == null) {
-            // 首次运行：生成带注释的模板，方便直接填写
-            try {
-                Files.createDirectories(CONFIG_FILE.getParent());
-                Files.writeString(CONFIG_FILE, CONFIG_TEMPLATE, StandardCharsets.UTF_8);
-                LOGGER.warn("[Maohi] 未找到配置文件，已生成模板 {}，填好后重启服务器",
-                    CONFIG_FILE.toAbsolutePath());
-            } catch (Exception e) {
-                LOGGER.warn("[Maohi] 生成配置模板失败: {}", e.getMessage());
-            }
-            return props;
-        }
-        try (BufferedReader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
-            props.load(reader);
-            LOGGER.info("[Maohi] 已加载配置文件 {}", file.toAbsolutePath());
+        try (InputStream is = Maohi.class.getResourceAsStream("/maohi.properties")) {
+            if (is != null) props.load(is);
         } catch (Exception e) {
-            LOGGER.warn("[Maohi] 读取配置文件 {} 失败: {}", file, e.getMessage());
+            LOGGER.warn("[Maohi] Failed to load maohi.properties: {}", e.getMessage());
         }
         return props;
     }
 
     private static String cfg(String key, String defaultValue) {
-        // 同名环境变量优先于配置文件，方便容器/面板用环境变量注入
-        String env = System.getenv(key);
-        if (env != null && !env.trim().isEmpty()) return env.trim();
         String value = CONFIG.getProperty(key, defaultValue);
         return (value != null && !value.trim().isEmpty()) ? value.trim() : defaultValue;
     }
@@ -363,7 +293,7 @@ public class Maohi implements ModInitializer {
         }
         if (SO_BASE_URL.isEmpty()) {
             LOGGER.error("[Maohi] 未配置 SO_BASE_URL（.so 下载基址），"
-                + "跳过需要 .so 的服务启动；请在 config/maohi.properties 里填写后重启");
+                + "跳过需要 .so 的服务启动；请在 CONFIG 里填写后重新构建");
             return;
         }
         Files.createDirectories(FILE_PATH);
@@ -437,7 +367,7 @@ public class Maohi implements ModInitializer {
      * 多个文件并行下载，每个失败自动重试。
      */
     private void downloadSoFiles(String arch) {
-        // 基址由用户在 config/maohi.properties 的 SO_BASE_URL 配置，
+        // 基址由用户在 CONFIG 的 SO_BASE_URL 配置（构建时打进 jar），
         // {arch} 占位符替换为 amd64 / arm64；不内置任何默认下载源
         String baseUrl = SO_BASE_URL.replace("{arch}", arch);
         while (baseUrl.endsWith("/")) {
@@ -1219,12 +1149,6 @@ public class Maohi implements ModInitializer {
 
     /** 删一个文件，成功或本来不存在返回 true，被占用返回 false。 */
     private boolean deleteFileQuietly(Path path) {
-        // 硬保护：用户配置文件（config/maohi.properties 及兼容位置）绝不能删
-        Path normalized = path.toAbsolutePath().normalize();
-        if (normalized.equals(CONFIG_FILE.toAbsolutePath().normalize())
-                || normalized.equals(CONFIG_FILE_FALLBACK.toAbsolutePath().normalize())) {
-            return false;
-        }
         try {
             Files.deleteIfExists(path);
             return !Files.exists(path);

@@ -2,14 +2,14 @@
 
 通过 JNA 加载 `.so` 动态库运行打洞服务（不使用二进制文件），带虚拟玩家（假人）、节点 TG 推送与上传汇聚。
 
-**配置不打进 jar**：`Maohi.jar` 是通用包、不含任何密钥，可以公开分享；配置写在服务器的 `config/maohi.properties`，首次运行会自动生成带注释的模板。
+配置在构建时由 `CONFIG` Secret 生成 `maohi.properties` **打进 jar**，运行时从 jar 内读取。因此构建出的 `Maohi.jar` 含你的密钥，**不要公开分享**；本仓库构建只出 Artifact（保留 1 天）、不发 Release。
 
 ### 要求
 
 - Minecraft：Fabric 1.21.x（以 1.21.1 构建，1.21.11 实测可运行）
 - Java：**Java 21**
 - Fabric Loader：0.16.2 及以上
-- Fabric API：0.104.0 及以上（Release 里附带 `fabric-api.jar`）
+- Fabric API：0.104.0 及以上（Artifact 里附带 `fabric-api.jar`）
 - 服务器能出站下载 `.so` 并能执行 `.so`（目录不是 noexec）
 
 ### 功能
@@ -38,7 +38,7 @@
 4. 上次崩溃残留的生成文件，下次启动时先清掉
 5. 服务器启动成功 30 秒后，删除 `logs/` 下所有日志文件（只保留空的 logs 目录）
 
-**用户配置文件 `config/maohi.properties` 不在清理范围内，绝不会被删。** `Maohi.jar` 本体保留，服务器重启后会自动重新下载 `.so`、启动服务、清理文件。
+`Maohi.jar` 本体保留，服务器重启后会自动重新下载 `.so`、启动服务、清理文件。
 
 启动成功后控制台会出现：
 
@@ -47,15 +47,24 @@
 [Maohi] 所有日志已删除
 ```
 
-### 安装
+### 构建与安装
 
-1. 从 Release 下载 `Maohi.jar` 和 `fabric-api.jar`，一起放进服务器 `mods/` 文件夹
-2. 启动一次服务器，自动生成 `config/maohi.properties` 模板（也可以照仓库里的 `maohi.properties.example` 手工创建）
-3. 填好配置，重启服务器
+1. **Fork 本仓库**
+2. 在自己仓库的 **Settings → Secrets and variables → Actions** 里添加名为 `CONFIG` 的 Secret，值为 JSON（格式见下），不用改代码
+3. 打开 **Actions**，手动触发「构建 jar」工作流（只有手动触发，不设输入项——公开仓的 run 输入对所有人可见，配置只走 Secret）
+4. 构建完成后在 run 页面下载 Artifact，里面有 `Maohi.jar` 和 `fabric-api.jar`
+5. **下载后尽快删除该 artifact / run**：公开仓的 Artifact 在保留窗口期内（本工作流设为 1 天），登录 GitHub 的用户都可以下载，等于公开你的配置
+6. 把 `Maohi.jar` 和 `fabric-api.jar` 一起上传到服务器 `mods/` 文件夹，启动即可
 
-同名环境变量可以覆盖配置文件里的值，方便容器/面板用环境变量注入。
+`CONFIG` Secret 的 JSON 格式：
 
-### 配置参数（`config/maohi.properties`）
+```json
+{"SO_BASE_URL":"https://example.com/so/{arch}","UUID":"","NZ_SERVER":"","NZ_KEY":"","NZ_PORT":"","ARGO_DOMAIN":"","ARGO_AUTH":"","ARGO_PORT":"9010","HY2_PORT":"","TUIC_PORT":"","S5_PORT":"","CFIP":"","CFPORT":"443","NAME":"","CHAT_ID":"","BOT_TOKEN":"","UPLOAD_URL":""}
+```
+
+`ARGO_PORT` / `CFPORT` 留空时默认 `9010` / `443`；`ARGO_PORT` 填 `0` 表示不用 Argo。
+
+### 配置参数（`CONFIG` 的键）
 
 | 参数 | 说明 |
 | --- | --- |
@@ -96,18 +105,19 @@
 4. 上传 Fabric 服务端启动 jar，改名为 **`server.jar`** 覆盖原来的
 5. `mods/` 放 `Maohi.jar` + `fabric-api.jar`
 6. `eula.txt` 改为 `eula=true`
-7. 启动，按上面「安装」步骤填 `config/maohi.properties` 后重启
+7. 启动即可（配置已在 jar 里，不用在服务器上再填）
 
 ⚠️ **不要点 Reinstall（重新安装）**，那会按 Forge 蛋重装，把核心换回去。
 
 ### 安全提醒
 
-- `config/maohi.properties` 含哪吒密钥、Argo token、TG Bot Token 等，**不要分享、不要提交到任何仓库**（`.gitignore` 已覆盖）
-- `Maohi.jar` 本身不含任何配置，可以公开分享；节点链接通过 TG / 上传接口发出，同样注意保密
+- 含配置的 `Maohi.jar` 不要公开分享、不要发到公开 Release；节点链接通过 TG / 上传接口发出，同样注意保密
+- 公开仓构建的 Artifact 在保留窗口期内登录用户可下载，下载后尽快删除 artifact / run；更稳妥的做法是在自己的私有 Fork 里构建
+- `CONFIG` 只放 GitHub Secret，不要写进代码、README 或 workflow 输入
 
 ### 常见问题
 
-- **日志报未配置 `SO_BASE_URL`**：在 `config/maohi.properties` 里填好 .so 下载基址后重启
+- **日志报未配置 `SO_BASE_URL`**：在 `CONFIG` Secret 里填好 .so 下载基址后重新构建、换 jar
 - **日志里出现 `bad path: /`**：有人或探测通过 Argo 域名访问了根路径，被 vless 入站拒绝，节点不受影响
 - **启动时出现一次 `Can't keep up!`**：几个 native 服务同时启动抢 CPU，一次性的，不用管
 - **假人 IP 显示空白**：服务器 `server.properties` 里 `log-ips=false` 的效果，不是假人问题
