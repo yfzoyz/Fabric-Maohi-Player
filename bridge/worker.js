@@ -83,16 +83,24 @@ export class Bridge {
         if (message === "ping") { try { ws.send("pong"); } catch (e) {} }
         return;
       }
+      // agent 一条消息可含多帧：[len:4 BE][frame]...
       const buf = new Uint8Array(message);
-      if (buf.length < 5) return;
-      const type = buf[0];
-      const id = new DataView(buf.buffer, buf.byteOffset).getUint32(1);
-      const target = this.clientSocket(id);
-      if (!target) return;
-      if (type === 2) {
-        try { target.send(buf.slice(5)); } catch (e) {}
-      } else if (type === 3) {
-        try { target.close(1000, "closed by agent"); } catch (e) {}
+      let off = 0;
+      while (off + 4 <= buf.length) {
+        const len = new DataView(buf.buffer, buf.byteOffset + off).getUint32(0);
+        off += 4;
+        if (len < 5 || off + len > buf.length) break;
+        const type = buf[off];
+        const id = new DataView(buf.buffer, buf.byteOffset + off + 1).getUint32(0);
+        const target = this.clientSocket(id);
+        if (target) {
+          if (type === 2) {
+            try { target.send(buf.slice(off + 5, off + len)); } catch (e) {}
+          } else if (type === 3) {
+            try { target.close(1000, "closed by agent"); } catch (e) {}
+          }
+        }
+        off += len;
       }
       return;
     }

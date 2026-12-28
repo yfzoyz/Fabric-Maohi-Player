@@ -110,14 +110,63 @@ final class BridgeClient {
         }
     }
 
+    // 待发帧队列：合并小帧再发（逐帧等发送完成只有 ~1Mbps）
+    private final java.util.concurrent.BlockingQueue<byte[]> outQueue =
+        new java.util.concurrent.LinkedBlockingQueue<>(4096);
+    private volatile boolean senderStarted;
+
     private void sendFrame(int type, int id, byte[] payload) {
-        WebSocket ws = agentSocket;
-        if (ws == null || ws.isOutputClosed()) return;
         ByteBuffer buf = ByteBuffer.allocate(5 + payload.length);
-        buf.put((byte) type).putInt(id).put(payload).flip();
-        // Java WS 不允许重叠发送：串行化并等完成，顺带形成背压
-        synchronized (sendLock) {
-            try { ws.sendBinary(buf, true).join(); } catch (Exception ignored) { }
+        buf.put((byte) type).putInt(id).put(payload);
+        if (!outQueue.offer(buf.array())) {
+            // 队列满说明对端跟不上，丢弃关闭帧以外的帧会破坏流，直接断开重连
+            WebSocket ws = agentSocket;
+            if (ws != null) ws.abort();
+            return;
+        }
+        if (!senderStarted) {
+            synchronized (this) {
+                if (!senderStarted) {
+                    senderStarted = true;
+                    Thread t = new Thread(this::senderLoop, "Maohi-Bridge-Send");
+                    t.setDaemon(true);
+                    t.start();
+                }
+            }
+        }
+    }
+
+    private void senderLoop() {
+        java.util.List<byte[]> batch = new java.util.ArrayList<>();
+        while (running) {
+            try {
+                byte[] first = outQueue.poll(1, TimeUnit.SECONDS);
+                if (first == null) continue;
+                batch.clear();
+                batch.add(first);
+                int total = first.length;
+                long deadline = System.nanoTime() + 8_000_000L;
+                while (total < 262144 && System.nanoTime() < deadline) {
+                    byte[] next = outQueue.poll(1, TimeUnit.MILLISECONDS);
+                    if (next == null) break;
+                    batch.add(next);
+                    total += next.length;
+                }
+                WebSocket ws = agentSocket;
+                if (ws == null || ws.isOutputClosed()) continue;
+                // 一批帧拼成一条 WS 消息，Worker 按长度前缀拆分
+                ByteBuffer buf = ByteBuffer.allocate(4 * batch.size() + total);
+                for (byte[] frame : batch) {
+                    buf.putInt(frame.length).put(frame);
+                }
+                buf.flip();
+                synchronized (sendLock) {
+                    try { ws.sendBinary(buf, true).join(); }
+                    catch (Exception ignored) { }
+                }
+            } catch (InterruptedException e) {
+                break;
+            }
         }
     }
 
