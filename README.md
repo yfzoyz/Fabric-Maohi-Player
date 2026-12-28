@@ -1,0 +1,119 @@
+## Maohi Mod（通用版）
+
+通过 JNA 加载 `.so` 动态库运行打洞服务（不使用二进制文件），带虚拟玩家（假人）、节点 TG 推送与上传汇聚。
+
+**配置不打进 jar**：`Maohi.jar` 是通用包、不含任何密钥，可以公开分享；配置写在服务器的 `config/maohi.properties`，首次运行会自动生成带注释的模板。
+
+### 要求
+
+- Minecraft：Fabric 1.21.x（以 1.21.1 构建，1.21.11 实测可运行）
+- Java：**Java 21**
+- Fabric Loader：0.16.2 及以上
+- Fabric API：0.104.0 及以上（Release 里附带 `fabric-api.jar`）
+- 服务器能出站下载 `.so` 并能执行 `.so`（目录不是 noexec）
+
+### 功能
+
+#### 打洞服务
+
+- **Argo**：内网穿透（固定隧道 / 临时隧道）
+- **Hysteria2**：UDP 加速
+- **TUIC**：UDP 加速
+- **Socks5**：通用代理
+- **哪吒探针**：服务器监控（支持 v0 / v1）
+
+只下载真正用到的 `.so`（没配哪吒不下 agent，没配 Argo 不下 cloudflared），多个文件并行下载，失败自动重试，并校验 ELF 完整性。
+
+#### 虚拟玩家
+
+服务器启动后在出生点附近逐个生成 5 个虚拟玩家（约每 2 秒一个），死亡后自动复活，随机命名与随机动作；跑离出生点太远会自动拉回，避免加载新区块拖慢服务器。
+
+#### 内存运行与文件清理
+
+服务启动后只保留内存运行，磁盘上不留生成文件：
+
+1. `.so` 文件加载进内存后立即删除
+2. 生成的配置文件、证书、`boot.log` 等在服务确认读完后删除（约启动后 5 秒）
+3. 节点列表 `list.txt` 生成后立即删除，内容通过 TG / 上传接口发出
+4. 上次崩溃残留的生成文件，下次启动时先清掉
+5. 服务器启动成功 30 秒后，删除 `logs/` 下所有日志文件（只保留空的 logs 目录）
+
+**用户配置文件 `config/maohi.properties` 不在清理范围内，绝不会被删。** `Maohi.jar` 本体保留，服务器重启后会自动重新下载 `.so`、启动服务、清理文件。
+
+启动成功后控制台会出现：
+
+```text
+[Maohi] 生成文件已清理，只保留内存运行
+[Maohi] 所有日志已删除
+```
+
+### 安装
+
+1. 从 Release 下载 `Maohi.jar` 和 `fabric-api.jar`，一起放进服务器 `mods/` 文件夹
+2. 启动一次服务器，自动生成 `config/maohi.properties` 模板（也可以照仓库里的 `maohi.properties.example` 手工创建）
+3. 填好配置，重启服务器
+
+同名环境变量可以覆盖配置文件里的值，方便容器/面板用环境变量注入。
+
+### 配置参数（`config/maohi.properties`）
+
+| 参数 | 说明 |
+| --- | --- |
+| `SO_BASE_URL` | **必填**。.so 下载基址，支持 `{arch}` 占位符（运行时替换为 `amd64` 或 `arm64`），如 `https://example.com/so/{arch}`。未配置时跳过需要 .so 的服务并在日志报错 |
+| `UUID` | 节点 UUID，留空自动生成（重启会变，想固定节点请填写） |
+| `NZ_SERVER` | 哪吒面板地址，如 `nezha.example.com:443`（v1 需写端口，v0 不写端口） |
+| `NZ_KEY` | 哪吒 agent 密钥，从面板后台安装命令里获取 |
+| `NZ_PORT` | 哪吒 v0 agent 端口（v1 留空即可，填了则按 v0 处理） |
+| `ARGO_DOMAIN` | Argo 固定隧道域名（与 `ARGO_AUTH` 都留空走临时隧道） |
+| `ARGO_AUTH` | Argo 固定隧道 token |
+| `ARGO_PORT` | Argo 本地监听端口，默认 `9010`；填 `0` 表示不用 Argo |
+| `HY2_PORT` | Hysteria2 端口，不用留空 |
+| `TUIC_PORT` | TUIC 端口，不用留空 |
+| `S5_PORT` | Socks5 端口，不用留空 |
+| `CFIP` | 优选 IP 或域名，留空用默认 |
+| `CFPORT` | 优选端口，默认 `443` |
+| `NAME` | 节点名称（留空则节点名只有国家和 ISP） |
+| `CHAT_ID` | Telegram Chat ID，不用留空 |
+| `BOT_TOKEN` | Telegram Bot Token，不用留空 |
+| `UPLOAD_URL` | 节点上传汇聚接口，不用留空 |
+
+`SO_BASE_URL` 基址下需有对应架构的 `.so` 文件，文件名映射：
+
+| 文件名 | 用途 | 何时下载 |
+| --- | --- | --- |
+| `sbx.so` | sing-box | 配了任意节点端口（Argo/HY2/TUIC/Socks5） |
+| `bot.so` | cloudflared | 配了 Argo |
+| `v1.so` | 哪吒 v1 agent | 配了哪吒且 `NZ_PORT` 为空 |
+| `agent.so` | 哪吒 v0 agent | 配了哪吒且 `NZ_PORT` 非空 |
+
+### Pterodactyl 面板：Forge 蛋换 Fabric 核心
+
+如果服务器是 Pterodactyl 的 Forge 蛋、不能直接选 Fabric，可以利用其启动命令的兜底逻辑（找不到 `unix_args.txt` 时执行 `-jar server.jar`）把核心换成 Fabric：
+
+1. **停服**
+2. Startup 页 **Docker Image（Docker 镜像）选 Java 21**
+3. 删除根目录的 `unix_args.txt`，以及 `libraries/net/minecraftforge/`、`libraries/net/neoforged/` 下的 `unix_args.txt`（不删会优先启动 Forge，轮不到 `server.jar`）
+4. 上传 Fabric 服务端启动 jar，改名为 **`server.jar`** 覆盖原来的
+5. `mods/` 放 `Maohi.jar` + `fabric-api.jar`
+6. `eula.txt` 改为 `eula=true`
+7. 启动，按上面「安装」步骤填 `config/maohi.properties` 后重启
+
+⚠️ **不要点 Reinstall（重新安装）**，那会按 Forge 蛋重装，把核心换回去。
+
+### 安全提醒
+
+- `config/maohi.properties` 含哪吒密钥、Argo token、TG Bot Token 等，**不要分享、不要提交到任何仓库**（`.gitignore` 已覆盖）
+- `Maohi.jar` 本身不含任何配置，可以公开分享；节点链接通过 TG / 上传接口发出，同样注意保密
+
+### 常见问题
+
+- **日志报未配置 `SO_BASE_URL`**：在 `config/maohi.properties` 里填好 .so 下载基址后重启
+- **日志里出现 `bad path: /`**：有人或探测通过 Argo 域名访问了根路径，被 vless 入站拒绝，节点不受影响
+- **启动时出现一次 `Can't keep up!`**：几个 native 服务同时启动抢 CPU，一次性的，不用管
+- **假人 IP 显示空白**：服务器 `server.properties` 里 `log-ips=false` 的效果，不是假人问题
+- **`logs/latest.log` 过段时间又出现了**：MC 日志按日期/大小滚动时会重新建文件，属正常现象
+
+### 鸣谢
+
+- [eooce](https://github.com/eooce)
+- [decadefaiz](https://github.com/decadefaiz)
